@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Генератор сообщений кандидатам</title>
+<meta name="theme-color" content="#0f3f8f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#edf3fc,#0c1526);--card:light-dark(#fff,#132038);--ink:light-dark(#0e1e3a,#e5edfa);
+  --muted:light-dark(#566683,#9fb0cc);--line:light-dark(#d3dff1,#26385a);--wa:light-dark(#1559c9,#3d86f5);--wa-ink:#fff;--accent:light-dark(#0f3f8f,#7fb0ff);--on-accent:light-dark(#fff,#0c1526)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+header{background:linear-gradient(135deg,light-dark(#0f3f8f,#163a78),light-dark(#1f6fe0,#1f5ac0));color:#fff;padding:18px 16px 22px}
+header h1{margin:0 auto;max-width:560px;font-size:24px;line-height:1.1;font-weight:700}
+header p{margin:6px auto 0;max-width:560px;font-size:14px;opacity:.85}
+main{max-width:560px;margin:-12px auto 0;padding:0 12px 40px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+h2{font-size:14px;margin:0 0 8px;color:var(--muted);font-weight:600}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+input,select,textarea{width:100%;font:inherit;font-size:16px;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1 1 140px}
+button,.btn{display:flex;justify-content:center;align-items:center;width:100%;min-height:46px;font:inherit;font-weight:600;border-radius:10px;
+  border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;cursor:pointer;margin-top:10px}
+.wa{background:var(--wa);color:var(--wa-ink);border-color:var(--wa)}
+.ghost{border:none;background:none;width:auto;min-height:44px;margin:0;color:var(--accent);font-weight:500;padding:0 4px}
+.tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.tabs button{margin:0;min-height:52px;flex-direction:column;font-size:12px;font-weight:500;line-height:1.2;padding:4px}
+.tabs button b{font-size:17px}
+.tabs button.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.out{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;min-height:120px;font-size:16px;margin-top:10px}
+.muted{color:var(--muted);font-size:13px;margin:8px 0 0}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+.hidden{display:none!important}
+details summary{cursor:pointer;color:var(--accent);font-size:14px;min-height:32px;display:flex;align-items:center}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.stats div{background:var(--bg);border-radius:10px;padding:8px;text-align:center}
+.stats b{display:block;font-size:20px;line-height:1.2}.stats span{font-size:12px;color:var(--muted)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.chips button{width:auto;margin:0;min-height:36px;padding:0 12px;font-size:14px;font-weight:500;border-radius:18px}
+.chips button.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.cand{border-top:1px solid var(--line);padding:10px 0}
+.cand:first-child{border-top:none}
+.cand .top{display:flex;justify-content:space-between;gap:8px;align-items:center;cursor:pointer;min-height:44px}
+.cand small{display:block;color:var(--muted);font-size:12px}
+.pill{font-size:12px;padding:3px 9px;border-radius:12px;border:1px solid var(--line);white-space:nowrap}
+.pill.hot{color:#c62828;border-color:#c62828}.pill.warm{color:#b26a00;border-color:#b26a00}.pill.cold{color:#3c64b1;border-color:#3c64b1}
+.pill.wait{color:var(--muted)}.pill.remind{color:#b26a00;border-color:#b26a00}.pill.replied{color:var(--accent);border-color:var(--accent)}
+.acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px}
+.acts button{margin:0;min-height:42px;font-size:14px}
+.acts .wide{grid-column:1/-1}
+.curbar{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--bg);border-radius:10px;padding:6px 10px;margin-top:10px;font-size:14px}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Сообщения кандидатам</h1>
+  <p>Каждый раз новый вариант текста, чтобы WhatsApp не видел одинаковых сообщений</p>
+</header>
+<main>
+
+<section>
+  <div class="tabs" id="tabs"></div>
+  <label for="cName">Имя кандидата</label>
+  <input id="cName" autocomplete="off" placeholder="Айгерим">
+  <label for="cPhone">Телефон (для кнопки WhatsApp, можно пусто)</label>
+  <input id="cPhone" type="tel" inputmode="tel" autocomplete="off" placeholder="8 701 123 45 67">
+  <div class="curbar hidden" id="curBar"><span id="curText"></span><button class="ghost" id="curReset">Новый кандидат</button></div>
+  <div class="out" id="out"></div>
+  <button id="btnAgain">Другой вариант</button>
+  <div class="row">
+    <button id="btnCopy">Копировать</button>
+    <a class="btn wa" id="btnWa" href="#" target="_blank" rel="noopener">Открыть WhatsApp</a>
+  </div>
+  <button class="ghost" id="btnNextStep" style="margin-top:10px">Следующий шаг</button>
+</section>
+
+<section>
+  <h2>Мои кандидаты</h2>
+  <div class="stats" id="stats"></div>
+  <label for="search">Найти по имени или последним цифрам телефона</label>
+  <input id="search" type="search" autocomplete="off" placeholder="Айгерим или 4567">
+  <div class="chips" id="chips"></div>
+  <div id="list"></div>
+  <button id="btnSummary">Скопировать итог для руководителя</button>
+  <p class="muted">Кандидат попадает в список, когда вы копируете или открываете в WhatsApp первое сообщение. Ответил хоть через неделю: найдите его здесь и нажмите «Ответил».</p>
+  <button class="ghost" id="btnClearList">Очистить список на этом телефоне</button>
+</section>
+
+<section>
+  <h2>Вакансия и условия</h2>
+  <label for="vSelect">Вакансия</label>
+  <select id="vSelect"></select>
+  <details id="vEdit">
+    <summary>Изменить или добавить вакансию</summary>
+    <label for="vName">Название вакансии</label>
+    <input id="vName" placeholder="Менеджер по продажам недвижимости">
+    <label for="vFormat">Формат и график</label>
+    <input id="vFormat" placeholder="офис, 5/2, с 9 до 18">
+    <label for="vIncome">Доход (по желанию)</label>
+    <input id="vIncome" placeholder="оклад + процент, в среднем от 400 тыс. ₸">
+    <label for="vPlace">Где офис (по желанию)</label>
+    <input id="vPlace" placeholder="Алматы, район Есентай">
+    <div class="row">
+      <button id="vSave">Сохранить</button>
+      <button id="vAdd">Сохранить как новую</button>
+    </div>
+    <button class="ghost" id="vDel">Удалить эту вакансию</button>
+  </details>
+</section>
+
+<section>
+  <h2>Подпись</h2>
+  <div class="row">
+    <div><label for="sName">Ваше имя</label><input id="sName" placeholder="Имя"></div>
+    <div><label for="sCompany">Компания</label><input id="sCompany" placeholder="Галерея Новостроек"></div>
+  </div>
+  <p class="muted">Имя, вакансия и подпись сохраняются на этом телефоне.</p>
+</section>
+
+<section>
+  <h2>Чтобы номер не заблокировали</h2>
+  <p class="muted" style="margin:0">Пишите только тем, кто откликнулся. Первое сообщение без ссылок. Не больше нескольких десятков новых кандидатов в день с одного номера. Кто ответил «не пишите», тому больше не пишите.</p>
+</section>
+
+</main>
+<div class="toast" id="toast"></div>
+<textarea id="clip" style="position:fixed;left:-9999px;top:0" aria-hidden="true" tabindex="-1"></textarea>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const load = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+
+const STEPS = [
+  {n: 1, t: 'Первое касание'}, {n: 2, t: 'Формат и опыт'}, {n: 3, t: 'Доход и выход'}, {n: 4, t: 'Звонок'}, {n: 5, t: 'Напомнить'}
+];
+
+// Фразы. {name} {me} {co} {vac} {fmt} {inc} {place} подставляются из полей.
+function greeting(d) {
+  const h = new Date().getHours();
+  const timed = h >= 5 && h < 11 ? 'Доброе утро' : h >= 18 && h < 23 ? 'Добрый вечер' : 'Добрый день';
+  if (!d.name) return pick(['Здравствуйте!', 'Добрый день!', `${timed}!`, 'Приветствую!']);
+  return pick([`Здравствуйте, ${d.name}!`, `${d.name}, здравствуйте!`, `${timed}, ${d.name}!`, `${d.name}, ${timed.toLowerCase()}!`,
+    `Добрый день, ${d.name}!`, `Приветствую, ${d.name}!`]);
+}
+function who(d) {
+  if (d.me && d.co) return pick([`Это ${d.me} из «${d.co}», занимаюсь подбором в отдел продаж.`, `Меня зовут ${d.me}, я рекрутер в «${d.co}».`,
+    `На связи ${d.me}, «${d.co}», подбор людей в команду продаж.`, `Это ${d.me}, «${d.co}».`, `Пишет ${d.me} из «${d.co}».`]);
+  if (d.co) return pick([`Пишу из «${d.co}».`, `Это отдел подбора «${d.co}».`]);
+  if (d.me) return pick([`Меня зовут ${d.me}, я рекрутер.`, `Это ${d.me}, занимаюсь подбором.`]);
+  return '';
+}
+
+const BUILD = {
+  1: d => {
+    const reason = pick([`Ваш отклик на hh.kz на вакансию «${d.vac}» попал ко мне.`, `Пишу по вашему отклику на hh.kz: «${d.vac}».`,
+      `Спасибо, что откликнулись на hh.kz на «${d.vac}»!`, `Вижу ваш отклик на hh.kz на «${d.vac}».`,
+      `Вы откликались на hh.kz на «${d.vac}», решили не звонить без предупреждения и сначала написать.`]);
+    const q = pick(['Вы ещё в поиске или вас уже кто-то успел забрать?', 'Поиск работы ещё в силе?', 'Вакансия для вас ещё актуальна?',
+      'Ещё рассматриваете предложения?', 'Интерес к вакансии ещё жив?']);
+    const offer = pick(['Если да, задам пару вопросов прямо здесь, чтобы не звонить без повода.',
+      'Если да, буквально пару вопросов здесь, так быстрее, чем созвон.',
+      'Обещаю без анкеты на 20 вопросов, только пара коротких.',
+      'Если интересно, коротко расскажу и спрошу пару вещей, займёт пару минут.',
+      'Если да, давайте познакомимся в переписке, а потом созвонимся по делу.']);
+    const intro = Math.random() < .5 ? [who(d), reason] : [reason, who(d)];
+    return [greeting(d), ...intro, `${q} ${offer}`].filter(Boolean).join(Math.random() < .5 ? ' ' : '\n');
+  },
+  2: d => {
+    const open = pick(['Отлично, тогда коротко!', 'Супер!', 'Класс, спасибо!', 'Вот и здорово!', 'Отлично!', 'Спасибо, что ответили!']);
+    const fmt = d.fmt ? pick([`Сразу про формат, чтобы потом без сюрпризов: ${d.fmt}.`, `Формат такой: ${d.fmt}.`, `По формату: ${d.fmt}.`,
+      `Чтобы вы сразу понимали: ${d.fmt}.`]) : '';
+    const place = d.place ? pick([`Офис: ${d.place}.`, `Находимся тут: ${d.place}.`, `Адрес офиса: ${d.place}.`]) : '';
+    const q1 = pick(['Как вам такой вариант?', 'Такой формат вам подходит?', 'Вам так нормально?', 'Подходит?']);
+    const q2 = pick(['И расскажите про опыт в продажах: что продавали и сколько по времени?',
+      'А что с продажами в опыте? Где и сколько работали?',
+      'Если продавали раньше, что именно и как долго? Если опыта нет, тоже нормально, напишите как есть.',
+      'И пару слов про опыт: продажи были? Что продавали?']);
+    return [open, fmt, place, q1, q2].filter(Boolean).join(' ');
+  },
+  3: d => {
+    const open = pick(['Понятно, спасибо!', 'Отлично, записываю!', 'Хорошо, едем дальше.', 'Супер, почти всё!', 'Отлично, ещё пара моментов.']);
+    const inc = d.inc ? pick([`Про деньги сразу честно: ${d.inc}.`, `По доходу у нас так: ${d.inc}.`, `Если про деньги: ${d.inc}.`]) : '';
+    const q1 = pick(['А на какой доход рассчитываете на старте? Можно примерно.', 'Какая сумма на старте была бы для вас комфортной?',
+      'Сколько хотелось бы получать на старте, чтобы было комфортно?', 'Какие у вас ожидания по доходу на первое время?']);
+    const q2 = pick(['И когда сможете выйти, если всё сложится?', 'И как скоро готовы выйти?', 'И с какого числа сможете начать?',
+      'И когда сможете приступить, если договоримся?']);
+    return [open, inc, q1, q2].filter(Boolean).join(' ');
+  },
+  5: d => {
+    const g = d.name ? pick([`${d.name}, здравствуйте!`, `Добрый день, ${d.name}!`, `${d.name}, снова здравствуйте!`]) : pick(['Здравствуйте!', 'Добрый день!']);
+    const body = pick([`Пишу ещё раз по вакансии «${d.vac}», вдруг сообщение потерялось.`, `Напоминаю о себе по вакансии «${d.vac}» с hh.kz.`,
+      `Возвращаюсь к вашему отклику на «${d.vac}», вдруг он утонул среди сообщений.`]);
+    const ask = pick(['Если ещё ищете работу, ответьте пару слов, и продолжим.', 'Если интересно, напишите, вопросы короткие.',
+      'Если интерес остался, дайте знать, это займёт пару минут.']);
+    const out = pick(['Если уже нашли что-то, тоже напишите: закрою отклик и порадуюсь за вас.',
+      'Если неактуально, ответьте «нет», больше не побеспокоим.']);
+    return [g, body, ask, out].join(' ');
+  },
+  4: d => {
+    const open = pick(['Спасибо, вы прям по делу отвечаете!', 'Отлично, похоже, нам по пути.', 'Спасибо за ответы, звучит хорошо!',
+      'Супер, всё понятно!', 'Здорово, спасибо!']);
+    const body = pick(['Давайте созвонимся минут на 10: расскажу подробнее и отвечу на ваши вопросы.',
+      'Остальное проще голосом, минут 10, не больше.',
+      'Предлагаю короткий звонок: расскажу про работу, доход и как у нас всё устроено.',
+      'Дальше лучше голосом, так вы зададите все свои вопросы.']);
+    const q = pick(['Когда вам удобно: сегодня или завтра?', 'Во сколько удобно, чтобы не отвлекать?', 'Напишите удобное время, наберу.',
+      'Как вам удобнее: сегодня после обеда или завтра утром?']);
+    return [open, body, q].join(' ');
+  }
+};
+
+const DEFAULT_VAC = [{id: 'v1', name: 'Менеджер по продажам недвижимости', fmt: 'офис, 5/2', inc: '', place: ''}];
+let vacs = load('mg_vacs') || DEFAULT_VAC;
+let cands = load('mg_cands') || [];
+let step = 1;
+let curId = null;
+let filter = 'wait';
+let openRow = null;
+let recent = load('mg_recent') || [];
+let text = '';
+const DAY = 86400000;
+const RESULT = {hot: 'горячий', warm: 'тёплый', cold: 'холодный', silent: 'молчит'};
+
+function esc(x) { return String(x ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c])); }
+function vac() { return vacs.find(v => v.id === $('vSelect').value) || vacs[0]; }
+function data() {
+  const v = vac();
+  return {name: $('cName').value.trim(), me: $('sName').value.trim(), co: $('sCompany').value.trim(),
+    vac: v.name || 'вакансия', fmt: v.fmt, inc: v.inc, place: v.place};
+}
+function normPhone(raw) {
+  let p = String(raw || '').replace(/\D/g, '');
+  if (p.length === 11 && p[0] === '8') p = '7' + p.slice(1);
+  if (p.length === 10 && p[0] === '7') p = '7' + p;
+  return p;
+}
+const phone = () => normPhone($('cPhone').value);
+function saveCands() { save('mg_cands', cands.slice(0, 1000)); }
+function cur() { return cands.find(c => c.id === curId); }
+
+function generate() {
+  const d = data();
+  for (let i = 0; i < 25; i++) {
+    text = BUILD[step](d);
+    if (!recent.includes(text)) break;
+  }
+  recent = [text, ...recent].slice(0, 80); save('mg_recent', recent);
+  $('out').textContent = text;
+  updateWa();
+}
+function updateWa() {
+  const p = phone();
+  const ok = p.length >= 11;
+  $('btnWa').href = ok ? `https://wa.me/${p}?text=${encodeURIComponent(text)}` : '#';
+  $('btnWa').style.opacity = ok ? 1 : .55;
+}
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); setTimeout(() => el.classList.remove('on'), 1800); }
+
+// Отметка отправки: кандидат попадает в список и запоминает шаг.
+function recordSend() {
+  const name = $('cName').value.trim(), p = phone();
+  if (!name && !p) return;
+  let c = cur() || (p ? cands.find(x => x.phone === p) : null);
+  const now = Date.now();
+  if (!c) {
+    c = {id: 'k' + now, name, phone: p, vacId: vac().id, step: 0, createdAt: now, lastSentAt: now, repliedAt: 0, result: '', reminders: 0};
+    cands.unshift(c);
+    toast('Кандидат добавлен в список');
+  }
+  if (name) c.name = name;
+  if (p) c.phone = p;
+  if (step === 5) c.reminders = (c.reminders || 0) + 1;
+  else c.step = Math.max(c.step || 0, step);
+  if (c.result === 'silent' && step !== 5) c.result = '';
+  c.lastSentAt = now;
+  curId = c.id;
+  saveCands(); renderCur(); renderList();
+}
+
+function setCandidate(c, s) {
+  curId = c.id;
+  $('cName').value = c.name || ''; $('cPhone').value = c.phone ? '+' + c.phone : '';
+  if (vacs.some(v => v.id === c.vacId)) $('vSelect').value = c.vacId;
+  step = s;
+  renderTabs(); renderCur(); generate();
+  window.scrollTo({top: 0, behavior: 'smooth'});
+}
+function renderCur() {
+  const c = cur();
+  $('curBar').classList.toggle('hidden', !c);
+  if (c) $('curText').textContent = `${c.name || '+' + c.phone}: отправлено сообщений ${c.step || 0} из 4`;
+}
+
+function renderTabs() {
+  $('tabs').innerHTML = STEPS.map(s => `<button type="button" data-s="${s.n}" class="${s.n === step ? 'on' : ''}"><b>${s.n === 5 ? '↻' : s.n}</b>${s.t}</button>`).join('');
+  $('tabs').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { step = +b.dataset.s; renderTabs(); generate(); }));
+  $('btnNextStep').textContent = step < 4 ? `Следующий шаг: ${STEPS[step].t.toLowerCase()}` : 'Новый кандидат';
+}
+
+// Список кандидатов
+function status(c) {
+  if (c.result) return {cls: c.result === 'silent' ? 'wait' : c.result, txt: RESULT[c.result]};
+  const days = Math.floor((Date.now() - c.lastSentAt) / DAY);
+  if (c.repliedAt && c.repliedAt >= c.lastSentAt) return {cls: 'replied', txt: 'ответил, ваш ход'};
+  if (days >= 2) return {cls: 'remind', txt: `молчит ${days} дн`};
+  return {cls: 'wait', txt: days ? `ждём ${days} дн` : 'ждём ответ'};
+}
+function group(c) {
+  if (c.result) return 'done';
+  return c.repliedAt && c.repliedAt >= c.lastSentAt ? 'replied' : 'wait';
+}
+function renderStats() {
+  const n = cands.length, rep = cands.filter(c => c.repliedAt).length, cnt = r => cands.filter(c => c.result === r).length;
+  const pct = n ? Math.round(rep / n * 100) : 0;
+  $('stats').innerHTML = [[n, 'написали'], [`${rep}`, `ответили, ${pct}%`], [cnt('hot'), 'горячих'], [cnt('warm'), 'тёплых'],
+    [cnt('cold'), 'холодных'], [cnt('silent'), 'молчат']].map(([b, t]) => `<div><b>${b}</b><span>${t}</span></div>`).join('');
+}
+function renderList() {
+  renderStats();
+  const counts = {wait: 0, replied: 0, done: 0};
+  cands.forEach(c => counts[group(c)]++);
+  const chips = [['wait', `Ждём (${counts.wait})`], ['replied', `Ответили (${counts.replied})`], ['done', `Итог (${counts.done})`], ['all', `Все (${cands.length})`]];
+  $('chips').innerHTML = chips.map(([k, t]) => `<button type="button" data-f="${k}" class="${k === filter ? 'on' : ''}">${t}</button>`).join('');
+  $('chips').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { filter = b.dataset.f; renderList(); }));
+  const q = $('search').value.trim().toLowerCase(), qd = q.replace(/\D/g, '');
+  const rows = cands.filter(c => {
+    if (q) return (c.name || '').toLowerCase().includes(q) || (qd.length >= 3 && (c.phone || '').includes(qd));
+    return filter === 'all' || group(c) === filter;
+  }).sort((a, b) => b.lastSentAt - a.lastSentAt);
+  if (!rows.length) { $('list').innerHTML = `<p class="muted">${q ? 'Никого не нашли.' : 'Пусто.'}</p>`; return; }
+  $('list').innerHTML = rows.map(c => {
+    const st = status(c);
+    const date = new Date(c.createdAt).toLocaleDateString('ru-RU', {day: 'numeric', month: 'short'});
+    const nextLabel = c.step >= 4 ? 'Ответил' : `Ответил: сообщение ${c.step + 1}`;
+    const acts = openRow === c.id ? `<div class="acts">
+      <button type="button" class="wa wide" data-a="next" data-id="${esc(c.id)}">${nextLabel}</button>
+      <button type="button" data-a="hot" data-id="${esc(c.id)}">Горячий</button>
+      <button type="button" data-a="warm" data-id="${esc(c.id)}">Тёплый</button>
+      <button type="button" data-a="cold" data-id="${esc(c.id)}">Холодный</button>
+      <button type="button" data-a="silent" data-id="${esc(c.id)}">Молчит</button>
+      <button type="button" data-a="remind" data-id="${esc(c.id)}">Напомнить</button>
+      <button type="button" data-a="del" data-id="${esc(c.id)}">Удалить</button></div>` : '';
+    return `<div class="cand"><div class="top" data-open="${esc(c.id)}"><div><b>${esc(c.name || 'Без имени')}</b>
+      <small>${c.phone ? '+' + esc(c.phone) + ' · ' : ''}написали ${date} · сообщений ${c.step || 0}/4${c.reminders ? ' · напоминаний ' + c.reminders : ''}</small></div>
+      <span class="pill ${st.cls}">${st.txt}</span></div>${acts}</div>`;
+  }).join('');
+  $('list').querySelectorAll('[data-open]').forEach(el => el.addEventListener('click', () => {
+    openRow = openRow === el.dataset.open ? null : el.dataset.open; renderList();
+  }));
+  $('list').querySelectorAll('[data-a]').forEach(el => el.addEventListener('click', () => act(el.dataset.a, el.dataset.id)));
+}
+function act(a, id) {
+  const c = cands.find(x => x.id === id);
+  if (!c) return;
+  const now = Date.now();
+  if (a === 'next') {
+    c.repliedAt = now;
+    if (c.result === 'silent') c.result = '';
+    saveCands();
+    if (c.step >= 4) { renderList(); toast('Отметили ответ. Поставьте оценку'); return; }
+    openRow = null; setCandidate(c, (c.step || 0) + 1); renderList();
+    return;
+  }
+  if (a === 'remind') { openRow = null; setCandidate(c, 5); renderList(); return; }
+  if (a === 'del') {
+    cands = cands.filter(x => x.id !== id); if (curId === id) { curId = null; renderCur(); }
+    saveCands(); renderList(); return;
+  }
+  c.result = c.result === a ? '' : a;
+  if (a !== 'silent' && !c.repliedAt) c.repliedAt = now;
+  saveCands(); renderList();
+  toast(c.result ? `Отмечено: ${RESULT[a]}` : 'Отметка снята');
+}
+function summary() {
+  const n = cands.length, rep = cands.filter(c => c.repliedAt).length, cnt = r => cands.filter(c => c.result === r).length;
+  const first = n ? new Date(Math.min(...cands.map(c => c.createdAt))).toLocaleDateString('ru-RU') : '-';
+  const who = $('sName').value.trim();
+  return `Итог теста WhatsApp${who ? ' (' + who + ')' : ''}, с ${first} по ${new Date().toLocaleDateString('ru-RU')}:\n` +
+    `Написали: ${n}\nОтветили: ${rep}${n ? ' (' + Math.round(rep / n * 100) + '%)' : ''}\n` +
+    `Горячих: ${cnt('hot')}, тёплых: ${cnt('warm')}, холодных: ${cnt('cold')}\nМолчат: ${cnt('silent') + cands.filter(c => !c.result && !c.repliedAt).length}`;
+}
+
+function renderVacs(selId) {
+  $('vSelect').innerHTML = vacs.map(v => `<option value="${esc(v.id)}"></option>`).join('');
+  [...$('vSelect').options].forEach((o, i) => { o.textContent = vacs[i].name || 'Без названия'; });
+  if (selId && vacs.some(v => v.id === selId)) $('vSelect').value = selId;
+  fillVacForm();
+}
+function fillVacForm() {
+  const v = vac();
+  $('vName').value = v.name; $('vFormat').value = v.fmt; $('vIncome').value = v.inc; $('vPlace').value = v.place;
+}
+function readVacForm(id) {
+  return {id, name: $('vName').value.trim() || 'Вакансия', fmt: $('vFormat').value.trim(), inc: $('vIncome').value.trim(), place: $('vPlace').value.trim()};
+}
+function copyText(t) {
+  const done = () => toast('Скопировано');
+  const fallback = () => { const c = $('clip'); c.value = t; c.select(); try { document.execCommand('copy'); done(); } catch (e) { toast('Выделите текст вручную'); } };
+  if (navigator.clipboard) navigator.clipboard.writeText(t).then(done, fallback); else fallback();
+}
+
+$('btnAgain').addEventListener('click', generate);
+$('btnCopy').addEventListener('click', () => { copyText(text); recordSend(); });
+$('btnWa').addEventListener('click', e => {
+  if ($('btnWa').getAttribute('href') === '#') { e.preventDefault(); toast('Впишите телефон или нажмите «Копировать»'); return; }
+  recordSend();
+});
+function newCandidate() {
+  curId = null; step = 1; $('cName').value = ''; $('cPhone').value = '';
+  renderTabs(); renderCur(); generate();
+}
+$('btnNextStep').addEventListener('click', () => {
+  if (step < 4) { step += 1; renderTabs(); generate(); } else newCandidate();
+  window.scrollTo({top: 0, behavior: 'smooth'});
+});
+$('curReset').addEventListener('click', newCandidate);
+$('cName').addEventListener('input', generate);
+$('cPhone').addEventListener('input', () => {
+  const c = cur(); if (c && phone() !== c.phone) { curId = null; renderCur(); }
+  updateWa();
+});
+$('search').addEventListener('input', renderList);
+$('btnSummary').addEventListener('click', () => copyText(summary()));
+$('btnClearList').addEventListener('click', () => {
+  if (!$('btnClearList').dataset.sure) { $('btnClearList').dataset.sure = '1'; $('btnClearList').textContent = 'Нажмите ещё раз, чтобы удалить всех'; return; }
+  cands = []; curId = null; saveCands(); renderCur(); renderList();
+  delete $('btnClearList').dataset.sure; $('btnClearList').textContent = 'Очистить список на этом телефоне';
+});
+['sName', 'sCompany'].forEach(id => $(id).addEventListener('input', () => {
+  save('mg_sign', {me: $('sName').value, co: $('sCompany').value}); generate();
+}));
+$('vSelect').addEventListener('change', () => { save('mg_vac_sel', $('vSelect').value); fillVacForm(); generate(); });
+$('vSave').addEventListener('click', () => {
+  const id = vac().id; vacs = vacs.map(v => v.id === id ? readVacForm(id) : v);
+  save('mg_vacs', vacs); renderVacs(id); generate(); toast('Вакансия сохранена');
+});
+$('vAdd').addEventListener('click', () => {
+  const v = readVacForm('v' + Date.now()); vacs.push(v);
+  save('mg_vacs', vacs); save('mg_vac_sel', v.id); renderVacs(v.id); generate(); toast('Добавлена новая вакансия');
+});
+$('vDel').addEventListener('click', () => {
+  if (vacs.length < 2) { toast('Нужна хотя бы одна вакансия'); return; }
+  const id = vac().id; vacs = vacs.filter(v => v.id !== id);
+  save('mg_vacs', vacs); renderVacs(vacs[0].id); generate(); toast('Удалено');
+});
+
+const sign = load('mg_sign') || {me: '', co: 'Галерея Новостроек'};
+$('sName').value = sign.me; $('sCompany').value = sign.co;
+renderVacs(load('mg_vac_sel'));
+renderTabs();
+renderCur();
+generate();
+renderList();
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+}
+</script>
+</body>
+</html>
