@@ -59,6 +59,12 @@ details summary{cursor:pointer;color:var(--accent);font-size:14px;min-height:32p
 .acts button{margin:0;min-height:42px;font-size:14px}
 .acts .wide{grid-column:1/-1}
 .curbar{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--bg);border-radius:10px;padding:6px 10px;margin-top:10px;font-size:14px}
+.inst{border-color:var(--wa);position:relative}
+.inst h2{color:var(--ink);font-size:15px;margin:0 32px 6px 0}
+.inst ol{margin:6px 0 0;padding-left:20px;font-size:15px}.inst li{margin:4px 0}
+.inst .ico{display:inline-flex;vertical-align:-4px;width:22px;height:22px;border:1px solid var(--line);border-radius:6px;align-items:center;justify-content:center;background:var(--bg);color:var(--accent)}
+.inst .x{position:absolute;top:6px;right:6px;width:40px;min-height:40px;margin:0;border:none;background:none;font-size:22px;color:var(--muted)}
+.instlink{display:block;margin:6px auto 0;width:auto;min-height:32px;font-size:12px}
 .dev{max-width:560px;margin:4px auto 18px;padding:10px 12px 0;border-top:1px solid #D4A017}
 .dev a{display:flex;align-items:center;justify-content:center;gap:8px;color:light-dark(#6B7280,#F5F5F4);text-decoration:none;min-height:32px;font-size:11px;line-height:1.3;opacity:.85}
 .dev img{width:20px;height:20px;flex:none}
@@ -76,6 +82,13 @@ details summary{cursor:pointer;color:var(--accent);font-size:14px;min-height:32p
   <p>Каждый раз новый вариант текста, чтобы WhatsApp не видел одинаковых сообщений</p>
 </header>
 <main>
+<section class="inst hidden" id="inst" aria-live="polite">
+  <button class="x" id="instX" aria-label="Скрыть подсказку">×</button>
+  <h2>Установи приложение на телефон</h2>
+  <div id="instBody"></div>
+  <button class="wa hidden" id="instBtn">Установить</button>
+  <button class="ghost" id="instLater">Напомнить позже</button>
+</section>
 
 <section>
   <div class="tabs" id="tabs"></div>
@@ -148,6 +161,7 @@ details summary{cursor:pointer;color:var(--accent);font-size:14px;min-height:32p
     <img class="lg-dark" src="logo-white.png" alt="Логотип разработчика">
     <span>Разработчик: Иванов Дмитрий · <em>@iddcoach</em></span>
   </a>
+  <button class="ghost instlink hidden" id="instShow">Как установить на телефон</button>
 </footer>
 <div class="toast" id="toast"></div>
 <textarea id="clip" style="position:fixed;left:-9999px;top:0" aria-hidden="true" tabindex="-1"></textarea>
@@ -480,6 +494,49 @@ renderTabs();
 renderCur();
 generate();
 renderList();
+// Подсказка об установке на главный экран
+(function () {
+  const ua = navigator.userAgent;
+  const standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  if (standalone) return;
+  const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const android = /Android/.test(ua);
+  const inApp = /Telegram|Instagram|FBAN|FBAV|; wv\)/.test(ua);
+  const share = '<span class="ico" aria-label="значок Поделиться"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></span>';
+  const dots = '<span class="ico" aria-label="значок меню">&#8942;</span>';
+  const card = $('inst'), body = $('instBody'), btn = $('instBtn');
+  let deferred = null;
+  function steps() {
+    if (inApp) return '<p class="muted">Сейчас ссылка открыта внутри другого приложения. Нажми ' + dots + ' или «...» и выбери «Открыть в браузере», потом установи оттуда.</p>';
+    if (ios && /CriOS/.test(ua)) return '<ol><li>Нажми ' + share + ' справа в адресной строке.</li><li>Выбери «На экран „Домой“». Если не видно, пролистай список вниз.</li><li>Нажми «Добавить».</li></ol>';
+    if (ios && /FxiOS|EdgiOS|YaBrowser|OPT\//.test(ua)) return '<p class="muted">Удобнее всего установить из Safari: скопируй ссылку, открой в Safari и нажми ' + share + ' внизу экрана, затем «На экран „Домой“».</p>';
+    if (ios) return '<ol><li>Нажми ' + share + ' внизу экрана (на iPad вверху).</li><li>Пролистай вниз и выбери «На экран „Домой“».</li><li>Нажми «Добавить».</li></ol>';
+    if (android) return '<ol><li>Нажми ' + dots + ' справа вверху браузера.</li><li>Выбери «Установить приложение» или «Добавить на главный экран».</li><li>Подтверди «Установить».</li></ol>';
+    return '';
+  }
+  function show(force) {
+    const html = deferred ? '<p class="muted">Значок появится на главном экране, приложение будет открываться без браузера.</p>' : steps();
+    if (!html) return;
+    if (!force && Date.now() < +(localStorage.getItem('mg_inst_later') || 0)) return;
+    body.innerHTML = html;
+    btn.classList.toggle('hidden', !deferred);
+    card.classList.remove('hidden');
+  }
+  function later(days) { localStorage.setItem('mg_inst_later', Date.now() + days * 864e5); card.classList.add('hidden'); }
+  $('instX').onclick = () => later(30);
+  $('instLater').onclick = () => later(2);
+  btn.onclick = async () => {
+    if (!deferred) return;
+    deferred.prompt();
+    const r = await deferred.userChoice.catch(() => null);
+    deferred = null;
+    if (r && r.outcome === 'accepted') card.classList.add('hidden'); else show(true);
+  };
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; $('instShow').classList.remove('hidden'); show(false); });
+  addEventListener('appinstalled', () => { card.classList.add('hidden'); $('instShow').classList.add('hidden'); toast('Приложение установлено'); });
+  if (ios || android) { $('instShow').classList.remove('hidden'); setTimeout(() => show(false), android ? 1500 : 0); }
+  $('instShow').onclick = () => { show(true); card.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+})();
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
