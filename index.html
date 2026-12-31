@@ -65,9 +65,6 @@ details summary{cursor:pointer;color:var(--accent);font-size:14px;min-height:32p
 .inst .ico{display:inline-flex;vertical-align:-4px;width:22px;height:22px;border:1px solid var(--line);border-radius:6px;align-items:center;justify-content:center;background:var(--bg);color:var(--accent)}
 .inst .x{position:absolute;top:6px;right:6px;width:40px;min-height:40px;margin:0;border:none;background:none;font-size:22px;color:var(--muted)}
 .instlink{display:block;margin:6px auto 0;width:auto;min-height:32px;font-size:12px}
-.sentbar{margin-top:10px;padding:10px;border:1px solid var(--wa);border-radius:10px;background:var(--bg)}
-.sentbar p{margin:0;font-size:14px;font-weight:600}
-.sentbar .row button{margin-top:8px}
 .dev{max-width:560px;margin:4px auto 18px;padding:10px 12px 0;border-top:1px solid #D4A017}
 .dev a{display:flex;align-items:center;justify-content:center;gap:8px;color:light-dark(#6B7280,#F5F5F4);text-decoration:none;min-height:32px;font-size:11px;line-height:1.3;opacity:.85}
 .dev img{width:20px;height:20px;flex:none}
@@ -106,10 +103,8 @@ details summary{cursor:pointer;color:var(--accent);font-size:14px;min-height:32p
     <button id="btnCopy">Копировать</button>
     <a class="btn wa" id="btnWa" href="#" target="_blank" rel="noopener">Открыть WhatsApp</a>
   </div>
-  <div class="sentbar hidden" id="sentBar" aria-live="polite">
-    <p id="sentQ">Отправил сообщение?</p>
-    <div class="row"><button class="wa" id="sentYes">Да, отправил</button><button id="sentNo">Не отправлял</button></div>
-  </div>
+  <button id="btnSent" class="wa" type="button">Отправлено — отметить</button>
+  <p class="muted">Нажмите после фактической отправки сообщения. Копирование и открытие WhatsApp не считаются отправкой.</p>
   <button class="ghost" id="btnNextStep" style="margin-top:10px">Следующий шаг</button>
 </section>
 
@@ -121,7 +116,7 @@ details summary{cursor:pointer;color:var(--accent);font-size:14px;min-height:32p
   <div class="chips" id="chips"></div>
   <div id="list"></div>
   <button id="btnSummary">Скопировать итог для руководителя</button>
-  <p class="muted">Кандидат попадает в список, когда после отправки вы нажимаете «Да, отправил». Ответил хоть через неделю: найдите его здесь и нажмите «Ответил».</p>
+  <p class="muted">Кандидат попадает в список после отметки «Отправлено». Один телефон учитывается отдельно по каждой вакансии. Старые записи сохранены, но не входят в подтверждённую статистику до ручной отметки. Если кандидат ответил, найдите его и нажмите «Ответил».</p>
   <button class="ghost" id="btnClearList">Очистить список на этом телефоне</button>
 </section>
 
@@ -264,7 +259,7 @@ let vacs = load('mg_vacs') || DEFAULT_VAC;
 let cands = load('mg_cands') || [];
 let step = 1;
 let curId = null;
-let filter = 'wait';
+let filter = cands.some(c => !c.confirmedSentAt) ? 'all' : 'wait';
 let openRow = null;
 let recent = load('mg_recent') || [];
 let text = '';
@@ -285,8 +280,18 @@ function normPhone(raw) {
   return p;
 }
 const phone = () => normPhone($('cPhone').value);
-function saveCands() { save('mg_cands', cands.slice(0, 1000)); }
+function saveCands() { save('mg_cands', cands); }
 function cur() { return cands.find(c => c.id === curId); }
+const confirmed = c => !!c.confirmedSentAt;
+const confirmedSteps = c => Array.isArray(c.confirmedSteps) ? c.confirmedSteps.length : 0;
+const candidateVacName = c => vacs.find(v => v.id === c.vacId)?.name || c.vacName || 'Вакансия удалена';
+function resetContext() { curId = null; step = 1; renderTabs(); renderCur(); }
+function uniqueCandidateId(now) {
+  let i = 0, id = 'k' + now;
+  while (cands.some(c => c.id === id)) id = 'k' + now + '-' + (++i);
+  return id;
+}
+let lastMarked = null;
 
 function generate() {
   const d = data();
@@ -296,7 +301,6 @@ function generate() {
   }
   recent = [text, ...recent].slice(0, 80); save('mg_recent', recent);
   $('out').textContent = text;
-  hideSent();
   updateWa();
 }
 function updateWa() {
@@ -307,41 +311,50 @@ function updateWa() {
 }
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); setTimeout(() => el.classList.remove('on'), 1800); }
 
-// Отметка отправки: кандидат попадает в список и запоминает шаг.
+// Учитываем только ручное подтверждение рекрутера, а не открытие/копирование.
 function recordSend() {
-  const name = $('cName').value.trim(), p = phone();
-  if (!name && !p) return;
-  const vid = vac().id;
+  const name = $('cName').value.trim(), p = phone(), v = vac();
+  if (!name && !p) { toast('Укажите имя или телефон кандидата'); return; }
   let c = cur();
-  if (c && c.vacId !== vid) c = null;
-  if (!c && p) c = cands.find(x => x.phone === p && x.vacId === vid);
+  if (c && (c.vacId !== v.id || normPhone(c.phone) !== p || (!p && c.name !== name))) c = null;
+  if (!c && p) c = cands.find(x => normPhone(x.phone) === p && x.vacId === v.id);
   const now = Date.now();
   if (!c) {
-    c = {id: 'k' + now, name, phone: p, vacId: vid, step: 0, createdAt: now, lastSentAt: now, repliedAt: 0, result: '', reminders: 0};
+    c = {id: uniqueCandidateId(now), name, phone: p, vacId: v.id, vacName: v.name, step: 0, createdAt: now, lastSentAt: now, repliedAt: 0, result: '', reminders: 0, confirmedSteps: [], confirmedReminders: 0};
     cands.unshift(c);
-    toast('Кандидат добавлен в список');
+  } else if (!confirmed(c)) {
+    // Старые значения получены при копировании/открытии; сохраняем их отдельно.
+    c.legacySend = {step: c.step || 0, lastSentAt: c.lastSentAt || 0, reminders: c.reminders || 0};
+    c.confirmedSteps = [];
+    c.confirmedReminders = 0;
+  }
+  if (lastMarked && lastMarked.id === c.id && lastMarked.step === step && lastMarked.text === text) {
+    toast('Эта отправка уже отмечена'); return;
   }
   if (name) c.name = name;
   if (p) c.phone = p;
-  if (step === 5) c.reminders = (c.reminders || 0) + 1;
-  else c.step = Math.max(c.step || 0, step);
+  c.vacName = v.name;
+  if (step === 5) {
+    c.reminders = (c.reminders || 0) + 1;
+    c.confirmedReminders = (c.confirmedReminders || 0) + 1;
+  } else {
+    c.step = Math.max(c.step || 0, step);
+    if (!c.confirmedSteps.includes(step)) c.confirmedSteps.push(step);
+  }
+  lastMarked = {id:c.id, step, text};
   if (c.result === 'silent' && step !== 5) c.result = '';
+  c.confirmedSentAt ||= now;
   c.lastSentAt = now;
   curId = c.id;
   saveCands(); renderCur(); renderList();
+  toast('Отправка отмечена');
 }
 
-// Учёт только после подтверждения: копирование и открытие WhatsApp ещё не отправка.
-function askSent() {
-  const n = $('cName').value.trim();
-  $('sentQ').textContent = step === 5 ? `Отправил напоминание${n ? ' ' + n : ''}?` : `Отправил сообщение ${step}${n ? ' ' + n : ''}?`;
-  $('sentBar').classList.remove('hidden');
-}
-function hideSent() { $('sentBar').classList.add('hidden'); }
 function setCandidate(c, s) {
+  if (!vacs.some(v => v.id === c.vacId)) { toast('Вакансия удалена. Выберите действующую вакансию для новой карточки.'); return; }
   curId = c.id;
   $('cName').value = c.name || ''; $('cPhone').value = c.phone ? '+' + c.phone : '';
-  if (vacs.some(v => v.id === c.vacId)) $('vSelect').value = c.vacId;
+  $('vSelect').value = c.vacId; fillVacForm();
   step = s;
   renderTabs(); renderCur(); generate();
   window.scrollTo({top: 0, behavior: 'smooth'});
@@ -349,7 +362,7 @@ function setCandidate(c, s) {
 function renderCur() {
   const c = cur();
   $('curBar').classList.toggle('hidden', !c);
-  if (c) $('curText').textContent = `${c.name || '+' + c.phone}: отправлено сообщений ${c.step || 0} из 4`;
+  if (c) $('curText').textContent = `${c.name || '+' + c.phone} · ${candidateVacName(c)}: подтверждено ${confirmedSteps(c)} из 4${confirmed(c) ? '' : ' (старая запись)'}`;
 }
 
 function renderTabs() {
@@ -360,6 +373,7 @@ function renderTabs() {
 
 // Список кандидатов
 function status(c) {
+  if (!confirmed(c)) return {cls: 'wait', txt: c.result ? 'старая отметка: ' + RESULT[c.result] : 'нет подтверждения'};
   if (c.result) return {cls: c.result === 'silent' ? 'wait' : c.result, txt: RESULT[c.result]};
   const days = Math.floor((Date.now() - c.lastSentAt) / DAY);
   if (c.repliedAt && c.repliedAt >= c.lastSentAt) return {cls: 'replied', txt: 'ответил, ваш ход'};
@@ -367,20 +381,22 @@ function status(c) {
   return {cls: 'wait', txt: days ? `ждём ${days} дн` : 'ждём ответ'};
 }
 function group(c) {
+  if (!confirmed(c)) return 'legacy';
   if (c.result) return 'done';
   return c.repliedAt && c.repliedAt >= c.lastSentAt ? 'replied' : 'wait';
 }
 function renderStats() {
-  const n = cands.length, rep = cands.filter(c => c.repliedAt).length, cnt = r => cands.filter(c => c.result === r).length;
+  const verified = cands.filter(confirmed);
+  const n = verified.length, rep = verified.filter(c => c.repliedAt).length, cnt = r => verified.filter(c => c.result === r).length;
   const pct = n ? Math.round(rep / n * 100) : 0;
   $('stats').innerHTML = [[n, 'написали'], [`${rep}`, `ответили, ${pct}%`], [cnt('hot'), 'горячих'], [cnt('warm'), 'тёплых'],
-    [cnt('cold'), 'холодных'], [cnt('silent'), 'молчат']].map(([b, t]) => `<div><b>${b}</b><span>${t}</span></div>`).join('');
+    [cnt('cold'), 'холодных'], [cnt('silent'), 'молчат'], [cands.length - n, 'без подтверждения']].map(([b, t]) => `<div><b>${b}</b><span>${t}</span></div>`).join('');
 }
 function renderList() {
   renderStats();
-  const counts = {wait: 0, replied: 0, done: 0};
+  const counts = {wait: 0, replied: 0, done: 0, legacy: 0};
   cands.forEach(c => counts[group(c)]++);
-  const chips = [['wait', `Ждём (${counts.wait})`], ['replied', `Ответили (${counts.replied})`], ['done', `Итог (${counts.done})`], ['all', `Все (${cands.length})`]];
+  const chips = [['wait', `Ждём (${counts.wait})`], ['replied', `Ответили (${counts.replied})`], ['done', `Итог (${counts.done})`], ['legacy', `Старые (${counts.legacy})`], ['all', `Все (${cands.length})`]];
   $('chips').innerHTML = chips.map(([k, t]) => `<button type="button" data-f="${k}" class="${k === filter ? 'on' : ''}">${t}</button>`).join('');
   $('chips').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { filter = b.dataset.f; renderList(); }));
   const q = $('search').value.trim().toLowerCase(), qd = q.replace(/\D/g, '');
@@ -394,6 +410,7 @@ function renderList() {
     const date = new Date(c.createdAt).toLocaleDateString('ru-RU', {day: 'numeric', month: 'short'});
     const nextLabel = c.step >= 4 ? 'Ответил' : `Ответил: сообщение ${c.step + 1}`;
     const acts = openRow === c.id ? `<div class="acts">
+      ${!confirmed(c) ? `<button type="button" class="wide" data-a="verify" data-id="${esc(c.id)}">Открыть для подтверждения</button>` : ''}
       <button type="button" class="wa wide" data-a="next" data-id="${esc(c.id)}">${nextLabel}</button>
       <button type="button" data-a="hot" data-id="${esc(c.id)}">Горячий</button>
       <button type="button" data-a="warm" data-id="${esc(c.id)}">Тёплый</button>
@@ -402,7 +419,7 @@ function renderList() {
       <button type="button" data-a="remind" data-id="${esc(c.id)}">Напомнить</button>
       <button type="button" data-a="del" data-id="${esc(c.id)}">Удалить</button></div>` : '';
     return `<div class="cand"><div class="top" data-open="${esc(c.id)}"><div><b>${esc(c.name || 'Без имени')}</b>
-      <small>${vacs.length > 1 ? esc((vacs.find(v => v.id === c.vacId) || {}).name || '') + ' · ' : ''}${c.phone ? '+' + esc(c.phone) + ' · ' : ''}написали ${date} · сообщений ${c.step || 0}/4${c.reminders ? ' · напоминаний ' + c.reminders : ''}</small></div>
+      <small>${c.phone ? '+' + esc(c.phone) + ' · ' : ''}${esc(candidateVacName(c))} · ${confirmed(c) ? 'подтверждено ' + new Date(c.confirmedSentAt).toLocaleDateString('ru-RU', {day: 'numeric', month: 'short'}) + ' · сообщений ' + confirmedSteps(c) + '/4' : 'старая запись ' + date + ' · шаг ' + (c.step || 0) + '/4'}${c.confirmedReminders ? ' · напоминаний ' + c.confirmedReminders : ''}${!confirmed(c) && c.reminders ? ' · старых напоминаний ' + c.reminders : ''}${c.legacySend ? ' · есть старая история' : ''}</small></div>
       <span class="pill ${st.cls}">${st.txt}</span></div>${acts}</div>`;
   }).join('');
   $('list').querySelectorAll('[data-open]').forEach(el => el.addEventListener('click', () => {
@@ -414,6 +431,7 @@ function act(a, id) {
   const c = cands.find(x => x.id === id);
   if (!c) return;
   const now = Date.now();
+  if (a === 'verify') { openRow = null; setCandidate(c, Math.min(4, Math.max(1, c.step || 1))); renderList(); return; }
   if (a === 'next') {
     c.repliedAt = now;
     if (c.result === 'silent') c.result = '';
@@ -433,12 +451,19 @@ function act(a, id) {
   toast(c.result ? `Отмечено: ${RESULT[a]}` : 'Отметка снята');
 }
 function summary() {
-  const n = cands.length, rep = cands.filter(c => c.repliedAt).length, cnt = r => cands.filter(c => c.result === r).length;
-  const first = n ? new Date(Math.min(...cands.map(c => c.createdAt))).toLocaleDateString('ru-RU') : '-';
+  const verified = cands.filter(confirmed);
+  const n = verified.length, rep = verified.filter(c => c.repliedAt).length, cnt = r => verified.filter(c => c.result === r).length;
+  const first = n ? new Date(Math.min(...verified.map(c => c.confirmedSentAt))).toLocaleDateString('ru-RU') : '-';
   const who = $('sName').value.trim();
+  const byVac = new Map();
+  for (const c of verified) {
+    const v = byVac.get(c.vacId) || {name: candidateVacName(c), written: 0, replies: 0};
+    v.written++; if (c.repliedAt) v.replies++; byVac.set(c.vacId, v);
+  }
+  const breakdown = byVac.size ? '\n\nПо вакансиям:\n' + [...byVac.values()].map(v => `${v.name}: написали ${v.written}, ответили ${v.replies}`).join('\n') : '';
   return `Итог теста WhatsApp${who ? ' (' + who + ')' : ''}, с ${first} по ${new Date().toLocaleDateString('ru-RU')}:\n` +
     `Написали: ${n}\nОтветили: ${rep}${n ? ' (' + Math.round(rep / n * 100) + '%)' : ''}\n` +
-    `Горячих: ${cnt('hot')}, тёплых: ${cnt('warm')}, холодных: ${cnt('cold')}\nМолчат: ${cnt('silent') + cands.filter(c => !c.result && !c.repliedAt).length}`;
+    `Горячих: ${cnt('hot')}, тёплых: ${cnt('warm')}, холодных: ${cnt('cold')}\nМолчат: ${cnt('silent') + verified.filter(c => !c.result && !c.repliedAt).length}\nБез подтверждения: ${cands.length - n}` + breakdown;
 }
 
 function renderVacs(selId) {
@@ -461,13 +486,11 @@ function copyText(t) {
 }
 
 $('btnAgain').addEventListener('click', generate);
-$('btnCopy').addEventListener('click', () => { copyText(text); askSent(); });
+$('btnCopy').addEventListener('click', () => { copyText(text); });
+$('btnSent').addEventListener('click', recordSend);
 $('btnWa').addEventListener('click', e => {
   if ($('btnWa').getAttribute('href') === '#') { e.preventDefault(); toast('Впишите телефон или нажмите «Копировать»'); return; }
-  askSent();
 });
-$('sentYes').addEventListener('click', () => { const had = cands.length; recordSend(); hideSent(); if (cands.length === had) toast('Отмечено: отправлено'); });
-$('sentNo').addEventListener('click', hideSent);
 function newCandidate() {
   curId = null; step = 1; $('cName').value = ''; $('cPhone').value = '';
   renderTabs(); renderCur(); generate();
@@ -477,7 +500,10 @@ $('btnNextStep').addEventListener('click', () => {
   window.scrollTo({top: 0, behavior: 'smooth'});
 });
 $('curReset').addEventListener('click', newCandidate);
-$('cName').addEventListener('input', generate);
+$('cName').addEventListener('input', () => {
+  const c = cur(); if (c && !phone() && $('cName').value.trim() !== c.name) { curId = null; renderCur(); }
+  generate();
+});
 $('cPhone').addEventListener('input', () => {
   const c = cur(); if (c && phone() !== c.phone) { curId = null; renderCur(); }
   updateWa();
@@ -492,19 +518,19 @@ $('btnClearList').addEventListener('click', () => {
 ['sName', 'sCompany'].forEach(id => $(id).addEventListener('input', () => {
   save('mg_sign', {me: $('sName').value, co: $('sCompany').value}); generate();
 }));
-$('vSelect').addEventListener('change', () => { save('mg_vac_sel', $('vSelect').value); const c = cur(); if (c && c.vacId !== $('vSelect').value) { curId = null; renderCur(); } fillVacForm(); generate(); });
+$('vSelect').addEventListener('change', () => { save('mg_vac_sel', $('vSelect').value); resetContext(); fillVacForm(); generate(); });
 $('vSave').addEventListener('click', () => {
   const id = vac().id; vacs = vacs.map(v => v.id === id ? readVacForm(id) : v);
   save('mg_vacs', vacs); renderVacs(id); generate(); toast('Вакансия сохранена');
 });
 $('vAdd').addEventListener('click', () => {
   const v = readVacForm('v' + Date.now()); vacs.push(v);
-  save('mg_vacs', vacs); save('mg_vac_sel', v.id); renderVacs(v.id); generate(); toast('Добавлена новая вакансия');
+  save('mg_vacs', vacs); save('mg_vac_sel', v.id); renderVacs(v.id); resetContext(); generate(); toast('Добавлена новая вакансия');
 });
 $('vDel').addEventListener('click', () => {
   if (vacs.length < 2) { toast('Нужна хотя бы одна вакансия'); return; }
   const id = vac().id; vacs = vacs.filter(v => v.id !== id);
-  save('mg_vacs', vacs); renderVacs(vacs[0].id); generate(); toast('Удалено');
+  save('mg_vacs', vacs); renderVacs(vacs[0].id); resetContext(); generate(); toast('Удалено');
 });
 
 const sign = load('mg_sign') || {me: '', co: 'Галерея Новостроек'};
